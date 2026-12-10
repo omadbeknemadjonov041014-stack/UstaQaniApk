@@ -3,6 +3,9 @@ name: Usta Qani APK
 on:
   push:
     branches: [main, master]
+    paths:
+      - "Usta-Qani.zip"
+      - ".github/workflows/build-apk.yml"
   workflow_dispatch:
 
 permissions:
@@ -15,23 +18,14 @@ jobs:
       - name: Kodni olish
         uses: actions/checkout@v4
 
-      - name: Zipni ochish va loyiha papkasini topish
+      - name: Usta-Qani.zip ni ochish
         run: |
-          set -e
-          mkdir -p _src
-          ZIP=$(find . -maxdepth 1 -iname '*.zip' | head -n 1)
-          if [ -n "$ZIP" ]; then
-            echo "Zip topildi: $ZIP"
-            unzip -oq "$ZIP" -d _src
-          else
-            echo "Zip yo'q, repozitoriy fayllari ishlatiladi"
-            cp -r . _src/ 2>/dev/null || true
-          fi
-          CFG=$(find _src -type f -path '*mobile/capacitor.config.json' -not -path '*/node_modules/*' | head -n 1)
-          if [ -z "$CFG" ]; then echo "XATO: mobile/capacitor.config.json topilmadi"; exit 1; fi
-          APP=$(dirname "$(dirname "$CFG")")
-          echo "APP=$APP" >> "$GITHUB_ENV"
-          echo "Loyiha papkasi: $APP"
+          mkdir -p src
+          unzip -oq Usta-Qani.zip -d src
+          CAP=$(find src -maxdepth 3 -name capacitor.config.json | head -1)
+          PROJ=$(dirname "$(dirname "$CAP")")
+          echo "PROJ=$PROJ" >> "$GITHUB_ENV"
+          ls "$PROJ"
 
       - name: Node o'rnatish
         uses: actions/setup-node@v4
@@ -46,28 +40,27 @@ jobs:
 
       - name: Sayt fayllarini ilovaga nusxalash
         run: |
-          rm -rf "$APP/mobile/www"
-          cp -r "$APP/www" "$APP/mobile/www"
+          rm -rf "$PROJ/mobile/www"
+          cp -r "$PROJ/www" "$PROJ/mobile/www"
 
       - name: Capacitor o'rnatish
-        working-directory: ${{ env.APP }}/mobile
-        run: npm install
+        run: cd "$PROJ/mobile" && npm install
 
       - name: Android loyihasini yaratish
-        working-directory: ${{ env.APP }}/mobile
         run: |
+          cd "$PROJ/mobile"
           npx cap add android
           bash scripts/patch-android.sh
           npx cap sync android
 
       - name: APK yig'ish
-        working-directory: ${{ env.APP }}/mobile/android
         run: |
+          cd "$PROJ/mobile/android"
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
       - name: APK nomini tuzatish
-        run: cp "$APP/mobile/android/app/build/outputs/apk/debug/app-debug.apk" Usta-Qani.apk
+        run: cp "$PROJ/mobile/android/app/build/outputs/apk/debug/app-debug.apk" Usta-Qani.apk
 
       - name: Artifact sifatida saqlash
         uses: actions/upload-artifact@v4
